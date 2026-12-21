@@ -1,0 +1,368 @@
+-- The parser: the crate's `src/lib.rs`, for arguments that are Idyll
+-- strings, and so always Unicode.
+--
+-- Copyright Jan Verbeek and the lexopt contributors, and the Idyll port's
+-- authors. Licensed under MIT: see LICENSE and COPYRIGHT.
+
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.Ref (modify)
+use Std.Bool (not)
+use Iris.Debug (debugString)
+
+-- One piece of the command line.
+@pub
+@derive(Debug, PartialEq)
+data Arg
+  = Short Char -- `-c`, alone or in a run like `-abc`.
+  -- `--name`, without the dashes.
+    | Long String
+  -- Anything else: a positional argument.
+    | Value String
+
+-- What went wrong.
+@pub
+@derive(Debug, PartialEq)
+data Error
+  = MissingValue (Maybe String) -- An option, if one was just read, needs a value and none is left.
+  -- An option the program does not know.
+    | UnexpectedOption String
+  -- A positional argument the program does not want.
+    | UnexpectedArgument String
+  -- `option`, which takes no value, was given `value`, as `--option=value`.
+    | UnexpectedValue String String
+  -- `value` could not be parsed, for the reason given.
+    | ParsingFailed String String
+  -- Anything else, in the program's words.
+    | Custom String
+
+-- The error as the crate's `Display` writes it.
+@pub
+errorMessage : Error -> String
+errorMessage e =
+  case e of
+    Error.MissingValue Nothing -> "missing argument"
+    Error.MissingValue (Just option) -> "missing argument for option '${option}'"
+    Error.UnexpectedOption option -> "invalid option '${option}'"
+    Error.UnexpectedArgument v -> "unexpected argument ${debugString v}"
+    Error.UnexpectedValue option v -> "unexpected argument for option '${option}': ${debugString v}"
+    Error.ParsingFailed v reason -> "cannot parse argument ${debugString v}: ${reason}"
+    Error.Custom message -> message
+
+-- The error for an argument the program did not expect.
+@pub
+unexpected : Arg -> Error
+unexpected arg =
+  case arg of
+    Arg.Short c -> Error.UnexpectedOption "-${charsToString #[c; ]}"
+    Arg.Long name -> Error.UnexpectedOption "--${name}"
+    Arg.Value v -> Error.UnexpectedArgument v
+
+-- `v` run through `parse`, which gives `Err reason` when it fails.
+@pub
+parseWith
+   : {a : Type}
+  -> (parse : (v : String) -> Result String a ! e)
+  -> (v : String)
+  -> Result Error a ! e
+parseWith parse v =
+  case parse v of
+    Ok x -> Ok x
+    Err reason -> Err (Error.ParsingFailed v reason)
+
+-- --- the parser ---------------------------------------------------------------------------
+
+data Phase
+  = Ready
+  -- The value of `--option=value`, not yet taken.
+    | Pending String
+  -- A run of short options, and the byte where the next one starts.
+    | Shorts String Int
+  -- After `--`: everything is a value.
+    | Finished
+
+data LastOption
+  = NoOption
+    | ShortOption Char
+    | LongOption String
+
+record Inner = {
+  args : Vector String,
+  phase : Phase,
+  lastOption : LastOption,
+  binName : Maybe String,
+  shortEquals : Bool
+  }
+
+-- A command line being read, one piece at a time.
+@pub
+data Parser = Parser (Ref Inner)
+
+inner : Parser -> Ref Inner
+inner p = case p of Parser r -> r
+
+fresh : Maybe String -> Vector String -> Parser ! Mut
+fresh name args =
+  let
+    start =
+      Inner { args = args, phase = Phase.Ready, lastOption = LastOption.NoOption, binName = name, shortEquals = True }
+  in Parser (newRef start)
+
+-- A parser for `args`, which do not include the program's name.
+@pub
+parserFromArgs : Vector String -> Parser ! Mut
+parserFromArgs args = fresh Nothing args
+
+-- A parser for `args`, the first of which is the program's name.
+@pub
+parserFromIter : Vector String -> Parser ! Mut
+parserFromIter args =
+  case V.get args 0 of
+    Just name -> fresh (Just name) (V.drop args 1)
+    Nothing -> fresh Nothing args
+
+-- A parser for the program's own arguments. Idyll does not give the
+-- program's name, so `binName` is `Nothing`.
+@pub
+parserFromEnv : () -> Parser ! {Mut, Process}
+parserFromEnv u = parserFromArgs (V.fromArray (argv ()))
+
+state : Parser -> Inner ! Mut
+state p = getRef (inner p)
+
+update : Parser -> (Inner -> Inner) -> () ! Mut
+update p f = modify (inner p) f
+
+setPhase : Parser -> Phase -> () ! Mut
+setPhase p phase = update p (\(s : Inner) -> { s | phase = phase })
+
+-- The next raw argument, taken.
+takeArg : Parser -> Maybe String ! Mut
+takeArg p =
+  let
+    s = state p
+  in case V.get s.args 0 of
+    Just arg -> let _ = update p (\(t : Inner) -> { t | args = V.drop t.args 1 }) in Just arg
+    Nothing -> Nothing
+
+-- Every raw argument left, taken.
+takeAll : Parser -> Vector String ! Mut
+takeAll p = let s = state p in let _ = update p (\(t : Inner) -> { t | args = V.empty }) in s.args
+
+lastOptionText : Parser -> Maybe String ! Mut
+lastOptionText p =
+  case (state p).lastOption of
+    LastOption.NoOption -> Nothing
+    LastOption.ShortOption c -> Just "-${charsToString #[c; ]}"
+    LastOption.LongOption name -> Just name
+
+lastOptionOr : Parser -> String ! Mut
+lastOptionOr p =
+  case lastOptionText p of
+    Just text -> text
+    Nothing -> ""
+
+-- The character starting at byte `at`, and how many bytes it takes.
+charAtByte : String -> Int -> (Char, Int)
+charAtByte s at =
+  let
+    b = stringByteAt s at
+  in -- 0x80, 0xE0 and 0xF0: the lead bytes of one, two and three more bytes.
+  let
+    n = if b < 128 then 1 else if b < 224 then 2 else if b < 240 then 3 else 4
+  in (arrayGetOr ' ' (stringToChars (stringSlice s at (at + n))) 0, n)
+
+setLong : Parser -> String -> Arg ! Mut
+setLong p option =
+  let
+    _ = update p (\(s : Inner) -> { s | lastOption = LastOption.LongOption option })
+  in Arg.Long (S.drop option 2)
+
+hasPending : Parser -> Bool ! Mut
+hasPending p =
+  case (state p).phase of
+    Phase.Pending _ -> True
+    Phase.Shorts arg at -> at < stringByteLength arg
+    _ -> False
+
+-- The value attached to the last option, if there is one, and whether it was
+-- written after an `=` in a run of short options.
+rawOptionalValue : Parser -> Maybe (String, Bool) ! Mut
+rawOptionalValue p =
+  let
+    s = state p
+  in case s.phase of
+    Phase.Pending v -> let _ = setPhase p Phase.Ready in Just (v, True)
+    Phase.Shorts arg at ->
+      let
+        _ = setPhase p Phase.Ready
+      in let
+        n = stringByteLength arg
+      in if at >= n
+        then Nothing
+        else if stringByteAt arg at == 61 and s.shortEquals
+          then Just (stringSlice arg (at + 1) n, True)
+          else Just (stringSlice arg at n, False)
+    _ -> Nothing
+
+-- The value attached to the last option -- `--option=value`, `-ovalue` or
+-- `-o=value` -- if there is one.
+@pub
+optionalValue : Parser -> Maybe String ! Mut
+optionalValue p =
+  case rawOptionalValue p of
+    Just (v, _) -> Just v
+    Nothing -> Nothing
+
+-- The next piece of the command line, or `Nothing` at the end.
+@pub
+@terminating
+nextArg : Parser -> Result Error (Maybe Arg) ! Mut
+nextArg p =
+  let
+    s = state p
+  in case s.phase of
+    Phase.Pending v ->
+      let _ = setPhase p Phase.Ready in Err (Error.UnexpectedValue (lastOptionOr p) v)
+    Phase.Shorts arg at ->
+      if at >= stringByteLength arg
+        then let _ = setPhase p Phase.Ready in readArg p
+        else case charAtByte arg at of
+          (c, n) ->
+            if charCode c == 61 and at > 1 and s.shortEquals
+              then let
+                option = lastOptionOr p
+              in let
+                v = Std.Maybe.withDefault "" (optionalValue p)
+              in Err (Error.UnexpectedValue option v)
+              else let
+                advance =
+                  \(t : Inner) ->
+                    { t | phase = Phase.Shorts arg (at + n), lastOption = LastOption.ShortOption c }
+              in let _ = update p advance in Ok (Just (Arg.Short c))
+    Phase.Finished ->
+      case takeArg p of
+        Just arg -> Ok (Just (Arg.Value arg))
+        Nothing -> Ok Nothing
+    Phase.Ready -> readArg p
+
+@terminating
+readArg : Parser -> Result Error (Maybe Arg) ! Mut
+readArg p =
+  case takeArg p of
+    Nothing -> Ok Nothing
+    Just arg ->
+      if arg == "--"
+        then let _ = setPhase p Phase.Finished in nextArg p
+        else if S.startsWith "--" arg
+          then case S.indexOf "=" arg of
+            Just at ->
+              let
+                _ = setPhase p (Phase.Pending (S.drop arg (at + 1)))
+              in Ok (Just (setLong p (S.take arg at)))
+            Nothing -> Ok (Just (setLong p arg))
+          else if stringByteLength arg > 1 and stringByteAt arg 0 == 45
+            then let _ = setPhase p (Phase.Shorts arg 1) in nextArg p
+            else Ok (Just (Arg.Value arg))
+
+-- The value of the option just read: attached to it, or the next argument,
+-- whatever that looks like.
+@pub
+value : Parser -> Result Error String ! Mut
+value p =
+  case optionalValue p of
+    Just v -> Ok v
+    Nothing ->
+      case takeArg p of
+        Just v -> Ok v
+        Nothing -> Err (Error.MissingValue (lastOptionText p))
+
+-- Whether the next raw argument is a value rather than an option.
+nextIsNormal : Parser -> Bool ! Mut
+nextIsNormal p =
+  let
+    s = state p
+  in case V.get s.args 0 of
+    Nothing -> False
+    Just arg ->
+      case s.phase of
+        Phase.Finished -> True
+        _ -> arg == "-" or not (S.startsWith "-" arg)
+
+takeIfNormal : Parser -> Maybe String ! Mut
+takeIfNormal p = if nextIsNormal p then takeArg p else Nothing
+
+-- `acc`, and then every argument up to the next option, taken.
+@terminating
+restValues : Parser -> Vector String -> Vector String ! Mut
+restValues p acc =
+  case takeIfNormal p of
+    Just v -> restValues p (V.pushBack acc v)
+    Nothing -> acc
+
+-- Every value of the option just read: one attached to it, and the arguments
+-- after it up to the next option. At least one, or an error.
+@pub
+values : Parser -> Result Error (Vector String) ! Mut
+values p =
+  if hasPending p or nextIsNormal p
+    then case rawOptionalValue p of
+      Just (v, True) -> Ok (V.singleton v)
+      Just (v, False) -> Ok (restValues p (V.singleton v))
+      Nothing ->
+        case takeIfNormal p of
+          Just v -> Ok (restValues p (V.singleton v))
+          Nothing -> Ok V.empty
+    else Err (Error.MissingValue (lastOptionText p))
+
+-- Checks that the last option has no value attached, as the crate's
+-- `raw_args` does before handing out the rest.
+rawCheck : Parser -> Result Error () ! Mut
+rawCheck p =
+  case optionalValue p of
+    Just v -> Err (Error.UnexpectedValue (lastOptionOr p) v)
+    Nothing -> Ok ()
+
+-- Every argument left, as it is, unless the last option has a value attached.
+@pub
+rawArgs : Parser -> Result Error (Vector String) ! Mut
+rawArgs p =
+  case rawCheck p of
+    Ok _ -> Ok (takeAll p)
+    Err e -> Err e
+
+-- The next raw argument, without taking it.
+@pub
+rawPeek : Parser -> Result Error (Maybe String) ! Mut
+rawPeek p =
+  case rawCheck p of
+    Ok _ -> Ok (V.get (state p).args 0)
+    Err e -> Err e
+
+-- The next raw argument, taken if `keep` says so.
+@pub
+rawNextIf : (keep : (arg : String) -> Bool ! e) -> Parser -> Result Error (Maybe String) ! {Mut | e}
+rawNextIf keep p =
+  case rawCheck p of
+    Ok _ ->
+      case V.get (state p).args 0 of
+        Just arg -> if keep arg then Ok (takeArg p) else Ok Nothing
+        Nothing -> Ok Nothing
+    Err e -> Err e
+
+-- Every argument left, as it is, or `Nothing` if the last option has a value
+-- attached (which stays).
+@pub
+tryRawArgs : Parser -> Maybe (Vector String) ! Mut
+tryRawArgs p = if hasPending p then Nothing else Just (takeAll p)
+
+-- The program's name, if the parser was given it.
+@pub
+binName : Parser -> Maybe String ! Mut
+binName p = (state p).binName
+
+-- Whether `-o=value` means `value` rather than `=value`. On unless turned off.
+@pub
+setShortEquals : Bool -> Parser -> () ! Mut
+setShortEquals on p = update p (\(s : Inner) -> { s | shortEquals = on })

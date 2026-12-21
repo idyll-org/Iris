@@ -1,0 +1,172 @@
+-- The port against the crate: every case in `Cases.idl`, whose expected results
+-- came from calling lexopt itself, plus a few examples.
+
+use Std.Test (assertEq)
+use Std.Collections.Vector as V
+use Std.Collections.Vector (Vector)
+use Std.String as S
+use Std.Tuple (fst, snd)
+use Iris.Cases (cases)
+use Iris.Lexopt.*
+use Iris.Lexopt.Arg.*
+use Iris.Debug (debugString)
+
+digit : Int -> Int
+digit i = Std.Maybe.withDefault 0 (S.byteAt cases i) - 48
+
+@terminating
+numFrom : Int -> Int -> Int -> Int -> Int
+numFrom i n k acc = if k >= n then acc else numFrom i n (k + 1) (acc * 64 + digit (i + k))
+
+-- A base-64 number of `n` digits at `i`, and where the next field starts.
+num : Int -> Int -> (Int, Int)
+num i n = (numFrom i n 0 0, i + n)
+
+-- A string, its length first, and where the next field starts.
+str : Int -> (String, Int)
+str i = let len = fst (num i 3) in (S.slice cases (i + 3) (i + 3 + len), i + 3 + len)
+
+argText : Arg -> String
+argText a =
+  case a of
+    Arg.Short c -> "short ${charsToString #[c; ]}"
+    Arg.Long name -> "long ${name}"
+    Arg.Value v -> "value ${v}"
+
+listText : Vector String -> String
+listText vs = "[${S.join "|" (V.toList vs)}]"
+
+maybeText : Maybe String -> String
+maybeText m =
+  case m of
+    Just s -> "some ${s}"
+    Nothing -> "none"
+
+orError : {a : Type} -> Result Error a -> (a -> String ! e) -> String ! e
+orError r f =
+  case r of
+    Ok x -> f x
+    Err e -> "error ${errorMessage e}"
+
+@terminating
+allDigits : String -> Int -> Int -> Bool
+allDigits s n i =
+  i >= n or (stringByteAt s i >= 48 and stringByteAt s i <= 57 and allDigits s n (i + 1))
+
+digitsOnly : String -> Bool
+digitsOnly s = let n = stringByteLength s in n > 0 and allDigits s n 0
+
+nextText : Maybe Arg -> String
+nextText m =
+  case m of
+    Just a -> "${argText a} / ${errorMessage (unexpected a)}"
+    Nothing -> "none"
+
+parseDigits : String -> Result String Int
+parseDigits s = if digitsOnly s then Ok (stringByteLength s) else Err "not a number"
+
+-- Makes call `op`, reading anything it takes from `i`: what the port answers,
+-- and where the case goes on.
+call : Int -> Parser -> Int -> (String, Int) ! Mut
+call op p i =
+  case op of
+    0 -> (orError (nextArg p) nextText, i)
+    1 -> (orError (value p) (\v -> "ok ${v}"), i)
+    2 -> (orError (values p) listText, i)
+    3 -> (maybeText (optionalValue p), i)
+    4 -> (orError (rawArgs p) listText, i)
+    5 -> (orError (rawPeek p) maybeText, i)
+    6 ->
+      case str i of (prefix, next) -> (orError (rawNextIf (S.startsWith prefix) p) maybeText, next)
+    7 ->
+      let
+        answer =
+          case tryRawArgs p of
+            Just rest -> "some ${listText rest}"
+            Nothing -> "none"
+      in (answer, i)
+    8 -> case num i 1 of (on, next) -> let _ = setShortEquals (on == 1) p in ("", next)
+    9 -> (maybeText (binName p), i)
+    _ -> (orError (value p) (\v -> orError (parseWith parseDigits v) (\n -> "parsed ${n}")), i)
+
+@terminating
+readArgs : Int -> Int -> Int -> Vector String -> (Vector String, Int)
+readArgs count k at acc =
+  if k >= count
+    then (acc, at)
+    else case str at of (a, next) -> readArgs count (k + 1) next (V.pushBack acc a)
+
+@terminating
+runCalls
+   : Parser
+  -> Int
+  -> Int
+  -> Int
+  -> Vector String
+  -> Vector String
+  -> (Vector String, Vector String, Int) ! Mut
+runCalls p ops k at want got =
+  if k >= ops
+    then (want, got, at)
+    else let
+      op = num at 1
+    in case call (fst op) p (snd op) of
+      (answer, after) ->
+        case str after of
+          (expected, next) ->
+            runCalls p ops (k + 1) next (V.pushBack want expected) (V.pushBack got answer)
+
+-- One case: what the crate answered, what the port answers, and where the
+-- next case starts.
+runCase : Int -> (Vector String, Vector String, Int) ! Mut
+runCase i =
+  let
+    withName = num i 1
+  in let
+    count = num (snd withName) 1
+  in case readArgs (fst count) 0 (snd count) V.empty of
+    (args, at) ->
+      let
+        p = if fst withName == 1 then parserFromIter args else parserFromArgs args
+      in let ops = num at 1 in runCalls p (fst ops) 0 (snd ops) V.empty V.empty
+
+@terminating
+check
+   : Int
+  -> Int
+  -> Vector (Int, Vector String, Vector String)
+  -> (Int, Vector (Int, Vector String, Vector String)) ! Mut
+check i n bad =
+  if i >= stringByteLength cases
+    then (n, bad)
+    else case runCase i of
+      (want, got, next) ->
+        check next (n + 1) (if want == got then bad else V.pushBack bad (n, want, got))
+
+-- The number of cases, and the first few where the port differs.
+@test
+resultsMatchTheCrate : () -> () ! {Test, Mut}
+resultsMatchTheCrate u =
+  case check 0 0 V.empty of
+    (n, bad) -> assertEq (n, V.take bad 2) (4000, V.empty) "cases where the port and lexopt differ"
+
+@test
+examples : () -> () ! {Test, Mut}
+examples u =
+  let
+    p = parserFromArgs (V.fromList #["-vn5", "--name=x", "file"])
+  in let
+    _ = assertEq (nextArg p) (Ok (Just (Arg.Short 'v'))) "short"
+  in let
+    _ = assertEq (nextArg p) (Ok (Just (Arg.Short 'n'))) "second short"
+  in let
+    _ = assertEq (value p) (Ok "5") "attached value"
+  in let
+    _ = assertEq (nextArg p) (Ok (Just (Arg.Long "name"))) "long"
+  in let
+    _ = assertEq (value p) (Ok "x") "long value"
+  in let
+    _ = assertEq (nextArg p) (Ok (Just (Arg.Value "file"))) "value"
+  in let
+    _ = assertEq (nextArg p) (Ok Nothing) "end"
+  in assertEq (debugString "tab\t\U00000301") "\"tab\\t\\u{301}\"" "debug"
