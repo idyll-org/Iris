@@ -29,7 +29,7 @@ Iris = { git = "https://github.com/idyll-org/Iris", branch = "main" }
 
 ## Use
 
-```
+```idris
 use Iris (parserFromArgs, nextArg, value, parseWith, unexpected, errorMessage, Error, Parser, Short, Long, Value)
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
