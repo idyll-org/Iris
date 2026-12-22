@@ -17,9 +17,9 @@ use Iris.Debug (debugString)
 data Arg
   = Short Char -- `-c`, alone or in a run like `-abc`.
   -- `--name`, without the dashes.
-    | Long String
+  | Long String
   -- Anything else: a positional argument.
-    | Value String
+  | Value String
 
 -- What went wrong.
 @pub
@@ -27,15 +27,15 @@ data Arg
 data Error
   = MissingValue (Maybe String) -- An option, if one was just read, needs a value and none is left.
   -- An option the program does not know.
-    | UnexpectedOption String
+  | UnexpectedOption String
   -- A positional argument the program does not want.
-    | UnexpectedArgument String
+  | UnexpectedArgument String
   -- `option`, which takes no value, was given `value`, as `--option=value`.
-    | UnexpectedValue String String
+  | UnexpectedValue String String
   -- `value` could not be parsed, for the reason given.
-    | ParsingFailed String String
+  | ParsingFailed String String
   -- Anything else, in the program's words.
-    | Custom String
+  | Custom String
 
 -- The error as the crate's `Display` writes it.
 @pub
@@ -76,16 +76,16 @@ parseWith parse v =
 data Phase
   = Ready
   -- The value of `--option=value`, not yet taken.
-    | Pending String
+  | Pending String
   -- A run of short options, and the byte where the next one starts.
-    | Shorts String Int
+  | Shorts String Int
   -- After `--`: everything is a value.
-    | Finished
+  | Finished
 
 data LastOption
   = NoOption
-    | ShortOption Char
-    | LongOption String
+  | ShortOption Char
+  | LongOption String
 
 record Inner = {
   args : Vector String,
@@ -93,7 +93,7 @@ record Inner = {
   lastOption : LastOption,
   binName : Maybe String,
   shortEquals : Bool
-  }
+}
 
 -- A command line being read, one piece at a time.
 @pub
@@ -106,7 +106,13 @@ fresh : Maybe String -> Vector String -> Parser ! Mut
 fresh name args =
   let
     start =
-      Inner { args = args, phase = Phase.Ready, lastOption = LastOption.NoOption, binName = name, shortEquals = True }
+      Inner {
+        args = args,
+        phase = Phase.Ready,
+        lastOption = LastOption.NoOption,
+        binName = name,
+        shortEquals = True
+      }
   in Parser (newRef start)
 
 -- A parser for `args`, which do not include the program's name.
