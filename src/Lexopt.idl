@@ -297,7 +297,9 @@ nextIsNormal p =
         _ -> arg == "-" or not (S.startsWith "-" arg)
 
 takeIfNormal : Parser -> Maybe String ! Mut
-takeIfNormal p = if nextIsNormal p then takeArg p else Nothing
+takeIfNormal p
+  | nextIsNormal p = takeArg p
+  | otherwise = Nothing
 
 -- `acc`, and then every argument up to the next option, taken.
 @terminating
@@ -311,16 +313,16 @@ restValues p acc =
 -- after it up to the next option. At least one, or an error.
 @pub
 values : Parser -> Result Error (Vector String) ! Mut
-values p =
-  if hasPending p or nextIsNormal p
-    then case rawOptionalValue p of
+values p
+  | hasPending p or nextIsNormal p =
+    case rawOptionalValue p of
       Just (v, True) -> Ok (V.singleton v)
       Just (v, False) -> Ok (restValues p (V.singleton v))
       Nothing ->
         case takeIfNormal p of
           Just v -> Ok (restValues p (V.singleton v))
           Nothing -> Ok V.empty
-    else Err (Error.MissingValue (lastOptionText p))
+  | otherwise = Err (Error.MissingValue (lastOptionText p))
 
 -- Checks that the last option has no value attached, as the crate's
 -- `raw_args` does before handing out the rest.
@@ -361,7 +363,9 @@ rawNextIf keep p =
 -- attached (which stays).
 @pub
 tryRawArgs : Parser -> Maybe (Vector String) ! Mut
-tryRawArgs p = if hasPending p then Nothing else Just (takeAll p)
+tryRawArgs p
+  | hasPending p = Nothing
+  | otherwise = Just (takeAll p)
 
 -- The program's name, if the parser was given it.
 @pub

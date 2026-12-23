@@ -15,10 +15,9 @@ codeAt at = codeFrom at 0 0
 
 @terminating
 codeFrom : Int -> Int -> Int -> Int
-codeFrom at i acc =
-  if i >= 4
-    then acc
-    else codeFrom at (i + 1) (acc * 64 + (stringByteAt escapedRanges (at + i) - 48))
+codeFrom at i acc
+  | i >= 4 = acc
+  | otherwise = codeFrom at (i + 1) (acc * 64 + (stringByteAt escapedRanges (at + i) - 48))
 
 -- Whether Rust writes `cp` as `\u{…}`: characters that are not printable, and
 -- grapheme extenders. The table is ranges, first and last, 8 digits each.
@@ -27,24 +26,25 @@ escapedAsUnicode cp = searchRanges cp 0 (stringByteLength escapedRanges / 8)
 
 @terminating
 searchRanges : Int -> Int -> Int -> Bool
-searchRanges cp lo hi =
-  if lo >= hi
-    then False
-    else let
+searchRanges cp lo hi
+  | lo >= hi = False
+  | otherwise =
+    let
       mid = (lo + hi) / 2
     in if cp < codeAt (mid * 8)
       then searchRanges cp lo mid
       else if cp > codeAt (mid * 8 + 4) then searchRanges cp (mid + 1) hi else True
 
 hex : Int -> String
-hex n = if n == 0 then "0" else hexFrom n ""
+hex n
+  | n == 0 = "0"
+  | otherwise = hexFrom n ""
 
 @terminating
 hexFrom : Int -> String -> String
-hexFrom m acc =
-  if m == 0
-    then acc
-    else hexFrom (m / 16) (stringSlice "0123456789abcdef" (m % 16) (m % 16 + 1) ++ acc)
+hexFrom m acc
+  | m == 0 = acc
+  | otherwise = hexFrom (m / 16) (stringSlice "0123456789abcdef" (m % 16) (m % 16 + 1) ++ acc)
 
 -- One character as Rust's `Debug` for strings writes it.
 escapeChar : Char -> String
