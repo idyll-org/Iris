@@ -16,7 +16,9 @@ digit i = Std.Maybe.withDefault 0 (S.byteAt cases i) - 48
 
 @terminating
 numFrom : Int -> Int -> Int -> Int -> Int
-numFrom i n k acc = if k >= n then acc else numFrom i n (k + 1) (acc * 64 + digit (i + k))
+numFrom i n k acc
+  | k >= n = acc
+  | otherwise = numFrom i n (k + 1) (acc * 64 + digit (i + k))
 
 -- A base-64 number of `n` digits at `i`, and where the next field starts.
 num : Int -> Int -> (Int, Int)
@@ -63,7 +65,9 @@ nextText m =
     Nothing -> "none"
 
 parseDigits : String -> Result String Int
-parseDigits s = if digitsOnly s then Ok (stringByteLength s) else Err "not a number"
+parseDigits s
+  | digitsOnly s = Ok (stringByteLength s)
+  | otherwise = Err "not a number"
 
 -- Makes call `op`, reading anything it takes from `i`: what the port answers,
 -- and where the case goes on.
@@ -91,10 +95,9 @@ call op p i =
 
 @terminating
 readArgs : Int -> Int -> Int -> Vector String -> (Vector String, Int)
-readArgs count k at acc =
-  if k >= count
-    then (acc, at)
-    else case str at of (a, next) -> readArgs count (k + 1) next (V.pushBack acc a)
+readArgs count k at acc
+  | k >= count = (acc, at)
+  | otherwise = case str at of (a, next) -> readArgs count (k + 1) next (V.pushBack acc a)
 
 @terminating
 runCalls
@@ -105,10 +108,10 @@ runCalls
   -> Vector String
   -> Vector String
   -> (Vector String, Vector String, Int) ! Mut
-runCalls p ops k at want got =
-  if k >= ops
-    then (want, got, at)
-    else let
+runCalls p ops k at want got
+  | k >= ops = (want, got, at)
+  | otherwise =
+    let
       op = num at 1
     in case call (fst op) p (snd op) of
       (answer, after) ->
@@ -136,10 +139,10 @@ check
   -> Int
   -> Vector (Int, Vector String, Vector String)
   -> (Int, Vector (Int, Vector String, Vector String)) ! Mut
-check i n bad =
-  if i >= stringByteLength cases
-    then (n, bad)
-    else case runCase i of
+check i n bad
+  | i >= stringByteLength cases = (n, bad)
+  | otherwise =
+    case runCase i of
       (want, got, next) ->
         check next (n + 1) (if want == got then bad else V.pushBack bad (n, want, got))
 
