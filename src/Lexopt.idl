@@ -61,11 +61,7 @@ unexpected arg =
 
 -- `v` run through `parse`, which gives `Err reason` when it fails.
 @pub
-parseWith
-   : {a : Type}
-  -> (parse : (v : String) -> Result String a ! e)
-  -> (v : String)
-  -> Result Error a ! e
+parseWith : {a : Type} -> (String -> Result String a ! e) -> String -> Result Error a ! e
 parseWith parse v =
   case parse v of
     Ok x -> Ok x
@@ -351,7 +347,7 @@ rawPeek p =
 
 -- The next raw argument, taken if `keep` says so.
 @pub
-rawNextIf : (keep : (arg : String) -> Bool ! e) -> Parser -> Result Error (Maybe String) ! {Mut | e}
+rawNextIf : (String -> Bool ! e) -> Parser -> Result Error (Maybe String) ! {Mut | e}
 rawNextIf keep p =
   case rawCheck p of
     Ok _ ->
