@@ -48,22 +48,17 @@ hexFrom m acc
 
 -- One character as Rust's `Debug` for strings writes it.
 escapeChar : Char -> String
-escapeChar c =
-  let
+escapeChar c
+  | cp == 0 = "\\0"
+  | cp == 9 = "\\t"
+  | cp == 13 = "\\r"
+  | cp == 10 = "\\n"
+  | cp == 92 = "\\\\"
+  | cp == 34 = "\\\""
+  | escapedAsUnicode cp = "\\u{${hex cp}}"
+  | otherwise = charsToString #[c; ]
+  where
     cp = charCode c
-  in if cp == 0
-    then "\\0"
-    else if cp == 9
-      then "\\t"
-      else if cp == 13
-        then "\\r"
-        else if cp == 10
-          then "\\n"
-          else if cp == 92
-            then "\\\\"
-            else if cp == 34
-              then "\\\""
-              else if escapedAsUnicode cp then "\\u{${hex cp}}" else charsToString #[c; ]
 
 -- `s` in double quotes, escaped as Rust's `{:?}` does.
 @pub
