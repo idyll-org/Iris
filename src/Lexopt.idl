@@ -154,7 +154,11 @@ takeArg p =
 
 -- Every raw argument left, taken.
 takeAll : Parser -> Vector String ! Mut
-takeAll p = let s = state p in let _ = update p (\(t : Inner) -> { t | args = V.empty }) in s.args
+takeAll p =
+  let
+    s = state p
+    _ = update p (\(t : Inner) -> { t | args = V.empty })
+  in s.args
 
 lastOptionText : Parser -> Maybe String ! Mut
 lastOptionText p =
@@ -174,8 +178,7 @@ charAtByte : String -> Int -> (Char, Int)
 charAtByte s at =
   let
     b = stringByteAt s at
-  in -- 0x80, 0xE0 and 0xF0: the lead bytes of one, two and three more bytes.
-  let
+    -- 0x80, 0xE0 and 0xF0: the lead bytes of one, two and three more bytes.
     n = if b < 128 then 1 else if b < 224 then 2 else if b < 240 then 3 else 4
   in (arrayGetOr ' ' (stringToChars (stringSlice s at (at + n))) 0, n)
 
@@ -203,7 +206,6 @@ rawOptionalValue p =
     Phase.Shorts arg at ->
       let
         _ = setPhase p Phase.Ready
-      in let
         n = stringByteLength arg
       in if at >= n
         then Nothing
@@ -239,14 +241,14 @@ nextArg p =
             if charCode c == 61 and at > 1 and s.shortEquals
               then let
                 option = lastOptionOr p
-              in let
                 v = Std.Maybe.withDefault "" (optionalValue p)
               in Err (Error.UnexpectedValue option v)
               else let
                 advance =
                   \(t : Inner) ->
                     { t | phase = Phase.Shorts arg (at + n), lastOption = LastOption.ShortOption c }
-              in let _ = update p advance in Ok (Just (Arg.Short c))
+                _ = update p advance
+              in Ok (Just (Arg.Short c))
     Phase.Finished ->
       case takeArg p of
         Just arg -> Ok (Just (Arg.Value arg))

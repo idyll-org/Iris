@@ -125,13 +125,13 @@ runCase : Int -> (Vector String, Vector String, Int) ! Mut
 runCase i =
   let
     withName = num i 1
-  in let
     count = num (snd withName) 1
   in case readArgs (fst count) 0 (snd count) V.empty of
     (args, at) ->
       let
         p = if fst withName == 1 then parserFromIter args else parserFromArgs args
-      in let ops = num at 1 in runCalls p (fst ops) 0 (snd ops) V.empty V.empty
+        ops = num at 1
+      in runCalls p (fst ops) 0 (snd ops) V.empty V.empty
 
 @terminating
 check
@@ -158,18 +158,11 @@ examples : () -> () ! {Test, Mut}
 examples u =
   let
     p = parserFromArgs (V.fromList #["-vn5", "--name=x", "file"])
-  in let
     _ = assertEq (nextArg p) (Ok (Just (Arg.Short 'v'))) "short"
-  in let
     _ = assertEq (nextArg p) (Ok (Just (Arg.Short 'n'))) "second short"
-  in let
     _ = assertEq (value p) (Ok "5") "attached value"
-  in let
     _ = assertEq (nextArg p) (Ok (Just (Arg.Long "name"))) "long"
-  in let
     _ = assertEq (value p) (Ok "x") "long value"
-  in let
     _ = assertEq (nextArg p) (Ok (Just (Arg.Value "file"))) "value"
-  in let
     _ = assertEq (nextArg p) (Ok Nothing) "end"
   in assertEq (debugString "tab\t\U00000301") "\"tab\\t\\u{301}\"" "debug"
