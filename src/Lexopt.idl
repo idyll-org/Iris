@@ -258,19 +258,18 @@ readArg : Parser -> Result Error (Maybe Arg) ! Mut
 readArg p =
   case takeArg p of
     Nothing -> Ok Nothing
-    Just arg ->
-      if arg == "--"
-        then let _ = setPhase p Phase.Finished in nextArg p
-        else if S.startsWith "--" arg
-          then case S.indexOf "=" arg of
-            Just at ->
-              let
-                _ = setPhase p (Phase.Pending (S.drop arg (at + 1)))
-              in Ok (Just (setLong p (S.take arg at)))
-            Nothing -> Ok (Just (setLong p arg))
-          else if stringByteLength arg > 1 and stringByteAt arg 0 == 45
-            then let _ = setPhase p (Phase.Shorts arg 1) in nextArg p
-            else Ok (Just (Arg.Value arg))
+    Just arg
+      | arg == "--" -> let _ = setPhase p Phase.Finished in nextArg p
+      | S.startsWith "--" arg ->
+        case S.indexOf "=" arg of
+          Just at ->
+            let
+              _ = setPhase p (Phase.Pending (S.drop arg (at + 1)))
+            in Ok (Just (setLong p (S.take arg at)))
+          Nothing -> Ok (Just (setLong p arg))
+      | stringByteLength arg > 1 and stringByteAt arg 0 == 45 ->
+        let _ = setPhase p (Phase.Shorts arg 1) in nextArg p
+      | otherwise -> Ok (Just (Arg.Value arg))
 
 -- The value of the option just read: attached to it, or the next argument,
 -- whatever that looks like.
