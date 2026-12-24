@@ -29,8 +29,7 @@ searchRanges : Int -> Int -> Int -> Bool
 searchRanges cp lo hi
   | lo >= hi = False
   | otherwise =
-    let
-      mid = (lo + hi) / 2
+    let mid = (lo + hi) / 2
     in if cp < codeAt (mid * 8)
       then searchRanges cp lo mid
       else if cp > codeAt (mid * 8 + 4) then searchRanges cp (mid + 1) hi else True

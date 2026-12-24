@@ -100,15 +100,14 @@ inner p = case p of Parser r -> r
 
 fresh : Maybe String -> Vector String -> Parser ! Mut
 fresh name args =
-  let
-    start =
-      Inner {
-        args = args,
-        phase = Phase.Ready,
-        lastOption = LastOption.NoOption,
-        binName = name,
-        shortEquals = True
-      }
+  let start =
+        Inner {
+          args = args,
+          phase = Phase.Ready,
+          lastOption = LastOption.NoOption,
+          binName = name,
+          shortEquals = True
+        }
   in Parser (newRef start)
 
 -- A parser for `args`, which do not include the program's name.
@@ -142,8 +141,7 @@ setPhase p phase = update p (\(s : Inner) -> { s | phase = phase })
 -- The next raw argument, taken.
 takeArg : Parser -> Maybe String ! Mut
 takeArg p =
-  let
-    s = state p
+  let s = state p
   in case V.get s.args 0 of
     Just arg -> let _ = update p (\(t : Inner) -> { t | args = V.drop t.args 1 }) in Just arg
     Nothing -> Nothing
@@ -151,9 +149,8 @@ takeArg p =
 -- Every raw argument left, taken.
 takeAll : Parser -> Vector String ! Mut
 takeAll p =
-  let
-    s = state p
-    _ = update p (\(t : Inner) -> { t | args = V.empty })
+  let s = state p
+      _ = update p (\(t : Inner) -> { t | args = V.empty })
   in s.args
 
 lastOptionText : Parser -> Maybe String ! Mut
@@ -172,16 +169,14 @@ lastOptionOr p =
 -- The character starting at byte `at`, and how many bytes it takes.
 charAtByte : String -> Int -> (Char, Int)
 charAtByte s at =
-  let
-    b = stringByteAt s at
-    -- 0x80, 0xE0 and 0xF0: the lead bytes of one, two and three more bytes.
-    n = if b < 128 then 1 else if b < 224 then 2 else if b < 240 then 3 else 4
+  let b = stringByteAt s at
+      -- 0x80, 0xE0 and 0xF0: the lead bytes of one, two and three more bytes.
+      n = if b < 128 then 1 else if b < 224 then 2 else if b < 240 then 3 else 4
   in (arrayGetOr ' ' (stringToChars (stringSlice s at (at + n))) 0, n)
 
 setLong : Parser -> String -> Arg ! Mut
 setLong p option =
-  let
-    _ = update p (\(s : Inner) -> { s | lastOption = LastOption.LongOption option })
+  let _ = update p (\(s : Inner) -> { s | lastOption = LastOption.LongOption option })
   in Arg.Long (S.drop option 2)
 
 hasPending : Parser -> Bool ! Mut
@@ -195,14 +190,12 @@ hasPending p =
 -- written after an `=` in a run of short options.
 rawOptionalValue : Parser -> Maybe (String, Bool) ! Mut
 rawOptionalValue p =
-  let
-    s = state p
+  let s = state p
   in case s.phase of
     Phase.Pending v -> let _ = setPhase p Phase.Ready in Just (v, True)
     Phase.Shorts arg at ->
-      let
-        _ = setPhase p Phase.Ready
-        n = stringByteLength arg
+      let _ = setPhase p Phase.Ready
+          n = stringByteLength arg
       in if at >= n
         then Nothing
         else if stringByteAt arg at == 61 and s.shortEquals
@@ -224,8 +217,7 @@ optionalValue p =
 @terminating
 nextArg : Parser -> Result Error (Maybe Arg) ! Mut
 nextArg p =
-  let
-    s = state p
+  let s = state p
   in case s.phase of
     Phase.Pending v ->
       let _ = setPhase p Phase.Ready in Err (Error.UnexpectedValue (lastOptionOr p) v)
@@ -235,16 +227,14 @@ nextArg p =
         else case charAtByte arg at of
           (c, n) ->
             if charCode c == 61 and at > 1 and s.shortEquals
-              then let
-                option = lastOptionOr p
-                v = Std.Maybe.withDefault "" (optionalValue p)
-              in Err (Error.UnexpectedValue option v)
-              else let
-                advance =
-                  \(t : Inner) ->
-                    { t | phase = Phase.Shorts arg (at + n), lastOption = LastOption.ShortOption c }
-                _ = update p advance
-              in Ok (Just (Arg.Short c))
+              then let option = lastOptionOr p
+                       v = Std.Maybe.withDefault "" (optionalValue p)
+                   in Err (Error.UnexpectedValue option v)
+              else let advance =
+                         \(t : Inner) ->
+                           { t | phase = Phase.Shorts arg (at + n), lastOption = LastOption.ShortOption c }
+                       _ = update p advance
+                   in Ok (Just (Arg.Short c))
     Phase.Finished ->
       case takeArg p of
         Just arg -> Ok (Just (Arg.Value arg))
@@ -261,8 +251,7 @@ readArg p =
       | S.startsWith "--" arg ->
         case S.indexOf "=" arg of
           Just at ->
-            let
-              _ = setPhase p (Phase.Pending (S.drop arg (at + 1)))
+            let _ = setPhase p (Phase.Pending (S.drop arg (at + 1)))
             in Ok (Just (setLong p (S.take arg at)))
           Nothing -> Ok (Just (setLong p arg))
       | stringByteLength arg > 1 and stringByteAt arg 0 == 45 ->
@@ -284,8 +273,7 @@ value p =
 -- Whether the next raw argument is a value rather than an option.
 nextIsNormal : Parser -> Bool ! Mut
 nextIsNormal p =
-  let
-    s = state p
+  let s = state p
   in case V.get s.args 0 of
     Nothing -> False
     Just arg ->
