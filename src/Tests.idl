@@ -83,11 +83,10 @@ call op p i =
     6 ->
       case str i of (prefix, next) -> (orError (rawNextIf (S.startsWith prefix) p) maybeText, next)
     7 ->
-      let
-        answer =
-          case tryRawArgs p of
-            Just rest -> "some ${listText rest}"
-            Nothing -> "none"
+      let answer =
+            case tryRawArgs p of
+              Just rest -> "some ${listText rest}"
+              Nothing -> "none"
       in (answer, i)
     8 -> case num i 1 of (on, next) -> let _ = setShortEquals (on == 1) p in ("", next)
     9 -> (maybeText (binName p), i)
@@ -111,8 +110,7 @@ runCalls
 runCalls p ops k at want got
   | k >= ops = (want, got, at)
   | otherwise =
-    let
-      op = num at 1
+    let op = num at 1
     in case call (fst op) p (snd op) of
       (answer, after) ->
         case str after of
@@ -123,14 +121,12 @@ runCalls p ops k at want got
 -- next case starts.
 runCase : Int -> (Vector String, Vector String, Int) ! Mut
 runCase i =
-  let
-    withName = num i 1
-    count = num (snd withName) 1
+  let withName = num i 1
+      count = num (snd withName) 1
   in case readArgs (fst count) 0 (snd count) V.empty of
     (args, at) ->
-      let
-        p = if fst withName == 1 then parserFromIter args else parserFromArgs args
-        ops = num at 1
+      let p = if fst withName == 1 then parserFromIter args else parserFromArgs args
+          ops = num at 1
       in runCalls p (fst ops) 0 (snd ops) V.empty V.empty
 
 @terminating
@@ -156,13 +152,12 @@ resultsMatchTheCrate u =
 @test
 examples : () -> () ! {Test, Mut}
 examples u =
-  let
-    p = parserFromArgs (V.fromList #["-vn5", "--name=x", "file"])
-    _ = assertEq (nextArg p) (Ok (Just (Arg.Short 'v'))) "short"
-    _ = assertEq (nextArg p) (Ok (Just (Arg.Short 'n'))) "second short"
-    _ = assertEq (value p) (Ok "5") "attached value"
-    _ = assertEq (nextArg p) (Ok (Just (Arg.Long "name"))) "long"
-    _ = assertEq (value p) (Ok "x") "long value"
-    _ = assertEq (nextArg p) (Ok (Just (Arg.Value "file"))) "value"
-    _ = assertEq (nextArg p) (Ok Nothing) "end"
+  let p = parserFromArgs (V.fromList #["-vn5", "--name=x", "file"])
+      _ = assertEq (nextArg p) (Ok (Just (Arg.Short 'v'))) "short"
+      _ = assertEq (nextArg p) (Ok (Just (Arg.Short 'n'))) "second short"
+      _ = assertEq (value p) (Ok "5") "attached value"
+      _ = assertEq (nextArg p) (Ok (Just (Arg.Long "name"))) "long"
+      _ = assertEq (value p) (Ok "x") "long value"
+      _ = assertEq (nextArg p) (Ok (Just (Arg.Value "file"))) "value"
+      _ = assertEq (nextArg p) (Ok Nothing) "end"
   in assertEq (debugString "tab\t\U00000301") "\"tab\\t\\u{301}\"" "debug"
