@@ -14,9 +14,6 @@
 --       Ok Nothing -> Ok opts
 --       Err e -> Err e
 
-@pub
-use Iris.Lexopt.*
-@pub
-use Iris.Lexopt.Arg.*
-@pub
-use Iris.Debug (debugString)
+@pub use Iris.Lexopt.*
+@pub use Iris.Lexopt.Arg.*
+@pub use Iris.Debug (debugString)
