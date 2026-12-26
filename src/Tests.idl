@@ -31,7 +31,7 @@ str i = let len = fst (num i 3) in (S.slice cases (i + 3) (i + 3 + len), i + 3 +
 argText : Arg -> String
 argText a =
   case a of
-    Arg.Short c -> "short ${charsToString #[c; ]}"
+    Arg.Short c -> "short ${charsToString #[c;]}"
     Arg.Long name -> "long ${name}"
     Arg.Value v -> "value ${v}"
 
