@@ -55,7 +55,7 @@ errorMessage e =
 unexpected : Arg -> Error
 unexpected arg =
   case arg of
-    Arg.Short c -> Error.UnexpectedOption "-${charsToString #[c; ]}"
+    Arg.Short c -> Error.UnexpectedOption "-${charsToString #[c;]}"
     Arg.Long name -> Error.UnexpectedOption "--${name}"
     Arg.Value v -> Error.UnexpectedArgument v
 
@@ -157,7 +157,7 @@ lastOptionText : Parser -> Maybe String ! Mut
 lastOptionText p =
   case (state p).lastOption of
     LastOption.NoOption -> Nothing
-    LastOption.ShortOption c -> Just "-${charsToString #[c; ]}"
+    LastOption.ShortOption c -> Just "-${charsToString #[c;]}"
     LastOption.LongOption name -> Just name
 
 lastOptionOr : Parser -> String ! Mut

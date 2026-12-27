@@ -55,7 +55,7 @@ escapeChar c
   | cp == 92 = "\\\\"
   | cp == 34 = "\\\""
   | escapedAsUnicode cp = "\\u{${hex cp}}"
-  | otherwise = charsToString #[c; ]
+  | otherwise = charsToString #[c;]
   where
     cp = charCode c
 
