@@ -5,6 +5,7 @@
 -- contributors, and the Idyll port's authors. Licensed under MIT: see
 -- COPYRIGHT.
 
+use Std.Char as C
 use Std.Collections.Vector as V
 use Std.String as S
 use Iris.Tables (escapedRanges)
@@ -17,12 +18,12 @@ codeAt at = codeFrom at 0 0
 codeFrom : Int -> Int -> Int -> Int
 codeFrom at i acc
   | i >= 4 = acc
-  | otherwise = codeFrom at (i + 1) (acc * 64 + (stringByteAt escapedRanges (at + i) - 48))
+  | otherwise = codeFrom at (i + 1) (acc * 64 + (S.byteOrStop escapedRanges (at + i) - 48))
 
 -- Whether Rust writes `cp` as `\u{…}`: characters that are not printable, and
 -- grapheme extenders. The table is ranges, first and last, 8 digits each.
 escapedAsUnicode : Int -> Bool
-escapedAsUnicode cp = searchRanges cp 0 (stringByteLength escapedRanges / 8)
+escapedAsUnicode cp = searchRanges cp 0 (S.byteLength escapedRanges / 8)
 
 @terminating
 searchRanges : Int -> Int -> Int -> Bool
@@ -43,7 +44,7 @@ hex n
 hexFrom : Int -> String -> String
 hexFrom m acc
   | m == 0 = acc
-  | otherwise = hexFrom (m / 16) (stringSlice "0123456789abcdef" (m % 16) (m % 16 + 1) ++ acc)
+  | otherwise = hexFrom (m / 16) (S.slice "0123456789abcdef" (m % 16) (m % 16 + 1) ++ acc)
 
 -- One character as Rust's `Debug` for strings writes it.
 escapeChar : Char -> String
@@ -55,11 +56,11 @@ escapeChar c
   | cp == 92 = "\\\\"
   | cp == 34 = "\\\""
   | escapedAsUnicode cp = "\\u{${hex cp}}"
-  | otherwise = charsToString #[c;]
+  | otherwise = S.fromCharArray #[c;]
   where
-    cp = charCode c
+    cp = C.code c
 
 -- `s` in double quotes, escaped as Rust's `{:?}` does.
 @pub
 debugString : String -> String
-debugString s = "\"${S.join "" (V.toList (V.map escapeChar (V.fromArray (stringToChars s))))}\""
+debugString s = "\"${S.join "" (V.toList (V.map escapeChar (V.fromArray (S.toCharArray s))))}\""

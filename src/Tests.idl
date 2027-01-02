@@ -31,7 +31,7 @@ str i = let len = fst (num i 3) in (S.slice cases (i + 3) (i + 3 + len), i + 3 +
 argText : Arg -> String
 argText a =
   case a of
-    Arg.Short c -> "short ${charsToString #[c;]}"
+    Arg.Short c -> "short ${S.fromCharArray #[c;]}"
     Arg.Long name -> "long ${name}"
     Arg.Value v -> "value ${v}"
 
@@ -53,10 +53,10 @@ orError r f =
 @terminating
 allDigits : String -> Int -> Int -> Bool
 allDigits s n i =
-  i >= n or (stringByteAt s i >= 48 and stringByteAt s i <= 57 and allDigits s n (i + 1))
+  i >= n or (S.byteOrStop s i >= 48 and S.byteOrStop s i <= 57 and allDigits s n (i + 1))
 
 digitsOnly : String -> Bool
-digitsOnly s = let n = stringByteLength s in n > 0 and allDigits s n 0
+digitsOnly s = let n = S.byteLength s in n > 0 and allDigits s n 0
 
 nextText : Maybe Arg -> String
 nextText m =
@@ -66,7 +66,7 @@ nextText m =
 
 parseDigits : String -> Result String Int
 parseDigits s
-  | digitsOnly s = Ok (stringByteLength s)
+  | digitsOnly s = Ok (S.byteLength s)
   | otherwise = Err "not a number"
 
 -- Makes call `op`, reading anything it takes from `i`: what the port answers,
@@ -136,7 +136,7 @@ check
   -> Vector (Int, Vector String, Vector String)
   -> (Int, Vector (Int, Vector String, Vector String)) ! Mut
 check i n bad
-  | i >= stringByteLength cases = (n, bad)
+  | i >= S.byteLength cases = (n, bad)
   | otherwise =
     case runCase i of
       (want, got, next) ->

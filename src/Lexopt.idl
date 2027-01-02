@@ -4,6 +4,9 @@
 -- Copyright Jan Verbeek and the lexopt contributors, and the Idyll port's
 -- authors. Licensed under MIT: see LICENSE and COPYRIGHT.
 
+use Std.Char as C
+use Std.Collections.Array as Array
+use Std.Ref as Ref
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Std.String as S
@@ -55,7 +58,7 @@ errorMessage e =
 unexpected : Arg -> Error
 unexpected arg =
   case arg of
-    Arg.Short c -> Error.UnexpectedOption "-${charsToString #[c;]}"
+    Arg.Short c -> Error.UnexpectedOption "-${S.fromCharArray #[c;]}"
     Arg.Long name -> Error.UnexpectedOption "--${name}"
     Arg.Value v -> Error.UnexpectedArgument v
 
@@ -108,7 +111,7 @@ fresh name args =
           binName = name,
           shortEquals = True
         }
-  in Parser (newRef start)
+  in Parser (Ref.new start)
 
 -- A parser for `args`, which do not include the program's name.
 @pub
@@ -130,7 +133,7 @@ parserFromEnv : () -> Parser ! {Mut, Process}
 parserFromEnv u = parserFromArgs (V.fromArray (argv ()))
 
 state : Parser -> Inner ! Mut
-state p = getRef (inner p)
+state p = Ref.get (inner p)
 
 update : Parser -> (Inner -> Inner) -> () ! Mut
 update p f = modify (inner p) f
@@ -157,7 +160,7 @@ lastOptionText : Parser -> Maybe String ! Mut
 lastOptionText p =
   case (state p).lastOption of
     LastOption.NoOption -> Nothing
-    LastOption.ShortOption c -> Just "-${charsToString #[c;]}"
+    LastOption.ShortOption c -> Just "-${S.fromCharArray #[c;]}"
     LastOption.LongOption name -> Just name
 
 lastOptionOr : Parser -> String ! Mut
@@ -169,10 +172,10 @@ lastOptionOr p =
 -- The character starting at byte `at`, and how many bytes it takes.
 charAtByte : String -> Int -> (Char, Int)
 charAtByte s at =
-  let b = stringByteAt s at
+  let b = S.byteOrStop s at
       -- 0x80, 0xE0 and 0xF0: the lead bytes of one, two and three more bytes.
       n = if b < 128 then 1 else if b < 224 then 2 else if b < 240 then 3 else 4
-  in (arrayGetOr ' ' (stringToChars (stringSlice s at (at + n))) 0, n)
+  in (Array.getOr ' ' (S.toCharArray (S.slice s at (at + n))) 0, n)
 
 setLong : Parser -> String -> Arg ! Mut
 setLong p option =
@@ -183,7 +186,7 @@ hasPending : Parser -> Bool ! Mut
 hasPending p =
   case (state p).phase of
     Phase.Pending _ -> True
-    Phase.Shorts arg at -> at < stringByteLength arg
+    Phase.Shorts arg at -> at < S.byteLength arg
     _ -> False
 
 -- The value attached to the last option, if there is one, and whether it was
@@ -195,12 +198,12 @@ rawOptionalValue p =
     Phase.Pending v -> let _ = setPhase p Phase.Ready in Just (v, True)
     Phase.Shorts arg at ->
       let _ = setPhase p Phase.Ready
-          n = stringByteLength arg
+          n = S.byteLength arg
       in if at >= n
         then Nothing
-        else if stringByteAt arg at == 61 and s.shortEquals
-          then Just (stringSlice arg (at + 1) n, True)
-          else Just (stringSlice arg at n, False)
+        else if S.byteOrStop arg at == 61 and s.shortEquals
+          then Just (S.slice arg (at + 1) n, True)
+          else Just (S.slice arg at n, False)
     _ -> Nothing
 
 -- The value attached to the last option -- `--option=value`, `-ovalue` or
@@ -222,11 +225,11 @@ nextArg p =
     Phase.Pending v ->
       let _ = setPhase p Phase.Ready in Err (Error.UnexpectedValue (lastOptionOr p) v)
     Phase.Shorts arg at ->
-      if at >= stringByteLength arg
+      if at >= S.byteLength arg
         then let _ = setPhase p Phase.Ready in readArg p
         else case charAtByte arg at of
           (c, n) ->
-            if charCode c == 61 and at > 1 and s.shortEquals
+            if C.code c == 61 and at > 1 and s.shortEquals
               then let option = lastOptionOr p
                        v = Std.Maybe.withDefault "" (optionalValue p)
                    in Err (Error.UnexpectedValue option v)
@@ -254,7 +257,7 @@ readArg p =
             let _ = setPhase p (Phase.Pending (S.drop arg (at + 1)))
             in Ok (Just (setLong p (S.take arg at)))
           Nothing -> Ok (Just (setLong p arg))
-      | stringByteLength arg > 1 and stringByteAt arg 0 == 45 ->
+      | S.byteLength arg > 1 and S.byteOrStop arg 0 == 45 ->
         let _ = setPhase p (Phase.Shorts arg 1) in nextArg p
       | otherwise -> Ok (Just (Arg.Value arg))
 
