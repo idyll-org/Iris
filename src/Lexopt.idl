@@ -4,6 +4,7 @@
 -- Copyright Jan Verbeek and the lexopt contributors, and the Idyll port's
 -- authors. Licensed under MIT: see LICENSE and COPYRIGHT.
 
+use Std.Ref as Ref
 use Std.Collections.Vector as V
 use Std.Collections.Vector (Vector)
 use Std.String as S
@@ -108,7 +109,7 @@ fresh name args =
           binName = name,
           shortEquals = True
         }
-  in Parser (newRef start)
+  in Parser (Ref.new start)
 
 -- A parser for `args`, which do not include the program's name.
 @pub
@@ -130,7 +131,7 @@ parserFromEnv : () -> Parser ! {Mut, Process}
 parserFromEnv u = parserFromArgs (V.fromArray (argv ()))
 
 state : Parser -> Inner ! Mut
-state p = getRef (inner p)
+state p = Ref.get (inner p)
 
 update : Parser -> (Inner -> Inner) -> () ! Mut
 update p f = modify (inner p) f
